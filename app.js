@@ -1,6 +1,6 @@
 (function(){
   var app=document.getElementById('app');
-  var gigs=[],open=new Set(),filter='all',db=null,col=null,loaded=false,pendingRender=false,delArmed=null;
+  var gigs=[],open=new Set(),editing=new Set(),filter='all',db=null,col=null,loaded=false,pendingRender=false,delArmed=null;
   var timers={},queue={};
   var view=(location.hash==='#todo'?'todo':(location.hash==='#archive'?'archive':'shows')),bd=new Set(),todos=[],tcol=null,showDone=false,clearArmed=false;
   var DEP={none:['Deposit not agreed',''],owed:['Deposit due','warn'],paid:['Deposit paid','ok']};
@@ -70,14 +70,15 @@
     var tone=(has&&cap&&p>=0.8)?'ok-t':((has&&cap&&p<0.4)?'warn-t':'');
     var left=(has&&cap&&sold<cap)?(cap-sold)+' left':'';
     if(has&&g.soldPrev!=null){var dl=sold-Number(g.soldPrev);if(dl!==0)left=(dl>0?'+':'')+dl+' this week'+(left?' \u00b7 '+left:'')}
+    var tap=has&&!big&&!open.has(g.id);
     var i=el('i'),bar=el('div',{class:'bar'},i);
     i.style.width=(p*100)+'%';
     bar.style.setProperty('--fill',fill);
     return el('div',{class:'meter'+(big?' big':'')+(has?'':' off'),role:'img','aria-label':has?(sold+' of '+(cap||'unknown')+' tickets sold. '+status):'Tickets not on sale yet'},
-      el('div',{class:'m-top'},el('span',{class:'m-num'+((has&&!big)?' tap':''),title:(has&&!big)?'Tap for a breakdown by seller':null,onclick:(has&&!big)?function(e){e.stopPropagation();e.preventDefault();if(bd.has(g.id))bd.delete(g.id);else bd.add(g.id);render()}:null},has?sold:'\u2013',el('small',null,' / '+(cap||'?'))),el('span',{class:'m-pct'},has&&cap?Math.round(p*100)+'%':'')),
+      el('div',{class:'m-top'},el('span',{class:'m-num'+(tap?' tap':''),title:tap?'Tap for a breakdown by seller':null,onclick:tap?function(e){e.stopPropagation();e.preventDefault();if(bd.has(g.id))bd.delete(g.id);else bd.add(g.id);render()}:null},has?sold:'\u2013',el('small',null,' / '+(cap||'?'))),el('span',{class:'m-pct'},has&&cap?Math.round(p*100)+'%':'')),
       bar,
       el('div',{class:'m-foot'},el('span',{class:tone},status),el('span',null,left)),
-      (has&&(big||bd.has(g.id)))?breakdown(g):null);
+      (has&&(big||(tap&&bd.has(g.id))))?breakdown(g):null);
   }
   function refreshMeters(g){
     var art=document.getElementById('g-'+g.id);if(!art)return;
@@ -120,25 +121,13 @@
   }
 
   function summary(list){
-    var up=list.filter(function(g){return daysTo(g)>=0});
-    var next=up[0];
-    var unc=0,dueN=0,dueSum=0,guests=0,sold=0,cap=0,onN=0;
-    up.forEach(function(g){
-      unc+=unconf(g);
-      dueActs(g).forEach(function(b){dueN++;dueSum+=Number(b.fee)||0});
-      guests+=people(g);
-      if(onSale(g)&&g.capacity>0){sold+=Number(g.sold)||0;cap+=Number(g.capacity);onN++}
-    });
-    function tile(k,v,s){return el('div',{class:'tile'},el('div',{class:'k'},k),el('div',{class:'v'},v),s?el('div',{class:'s'},s):null)}
-    var nextHead=next&&acts(next)[0]?acts(next)[0].name:'';
+    var up=list.filter(function(g){return daysTo(g)>=0}),next=up[0];
+    var unc=up.reduce(function(n,g){return n+unconf(g)},0);
+    function tile(k,v){return el('div',{class:'tile'},el('div',{class:'v'},v),el('div',{class:'k'},k))}
     return el('div',{class:'tiles'},
-      tile('Next show',next?when(next).replace('in ','').replace(' days',' d'):'None',next?(nextHead+' · '+(next.venue||'venue TBC')):'Nothing booked'),
-      tile('Shows ahead',up.length,up.filter(function(g){return g.gigConfirmed}).length+' confirmed'),
-      tile('Tickets sold',sold.toLocaleString('en-GB'),cap?(Math.round(sold/cap*100)+'% of '+cap.toLocaleString('en-GB')+' across '+onN+' on sale'):'nothing on sale yet'),
-      tile('Acts to confirm',unc,'across upcoming shows'),
-      tile('Deposits due',dueN,dueSum?money(dueSum)+' to pay':'no amounts entered'),
-      tile('On guestlists',guests,'people, incl. plus ones')
-    );
+      tile('Next show',next?when(next).replace('in ',''):'None'),
+      tile('Shows ahead',up.length),
+      tile('Acts to confirm',unc));
   }
 
   function filters(list){
@@ -157,7 +146,7 @@
     if(due.length)badges.push(el('span',{class:'badge warn'},due.length+' deposit'+(due.length>1?'s':'')+' due'));
     var pc=people(g);if(pc)badges.push(el('span',{class:'badge'},pc+' on list'));
     badges.push(el('span',{class:'badge'},when(g)));
-    var h=el('button',{class:'head','aria-expanded':String(isOpen),onclick:function(){if(open.has(g.id))open.delete(g.id);else open.add(g.id);render()}},
+    var h=el('button',{class:'head','aria-expanded':String(isOpen),onclick:function(){if(open.has(g.id)){open.delete(g.id);editing.delete(g.id);if(delArmed===g.id)delArmed=null}else open.add(g.id);render()}},
       el('div',{class:'dt'},el('b',null,p.day),el('span',null,p.sub),g.num?el('em',{class:'no'},'#'+g.num):null),
       el('div',{style:'min-width:0'},
         el('div',{class:'ti'},head),
@@ -165,10 +154,38 @@
         el('div',{class:'badges'},badges),
         meter(g,false)),
       el('span',{class:'chev','aria-hidden':'true'},'›'));
-    return el('article',{class:'gig'+(isOpen?' open':'')+(daysTo(g)<0?' past':''),id:'g-'+g.id},h,isOpen?body(g):null);
+    return el('article',{class:'gig'+(isOpen?' open':'')+(daysTo(g)<0?' past':''),id:'g-'+g.id},h,isOpen?(editing.has(g.id)?body(g):info(g)):null);
+  }
+
+  function setEdit(g,on){
+    if(on)editing.add(g.id);else{editing.delete(g.id);if(delArmed===g.id)delArmed=null}
+    render();
+    var c=document.getElementById('g-'+g.id);
+    if(c&&c.getBoundingClientRect().top<0)c.scrollIntoView({block:'start'});
+  }
+  function info(g){
+    var a=acts(g),gl=g.guestlist||[];
+    function sec(title,right,kids){return el('div',{class:'sec'},el('h3',null,el('span',null,title),right?el('span',null,right):null),kids)}
+    var out=[];
+    if(onSale(g))out.push(sec('Tickets',null,breakdown(g)));
+    out.push(sec('Lineup',null,a.length?a.map(function(b){
+      var d=DEP[b.deposit||'none'],dep=null;
+      if(b.deposit&&b.deposit!=='none')dep=el('span',{class:'badge '+d[1]},d[0]+(b.fee!=null?' '+money(b.fee):'')+(b.depDate?' \u00b7 '+shortDate(b.depDate):''));
+      return el('div',{class:'line'},el('span',{class:'gn'},b.name),el('span',{class:'badges'},el('span',{class:'badge '+(b.confirmed?'ok':'warn')},b.confirmed?'Confirmed':'Unconfirmed'),dep));
+    }):el('div',{class:'empty'},'No acts added yet.')));
+    if(gl.length)out.push(sec('Guestlist',people(g)+' people \u00b7 '+gl.filter(function(x){return x.in}).reduce(function(s,x){return s+1+(x.plus||0)},0)+' in',gl.map(function(x){
+      return el('label',{class:'guest'+(x.in?' in-yes':'')},
+        el('input',{type:'checkbox','aria-label':'Checked in: '+x.name,checked:!!x.in,onchange:function(e){change(g,function(){x.in=e.target.checked})}}),
+        el('span',{class:'gn'},x.name),x.plus?el('span',{class:'step'},'+'+x.plus):null);
+    })));
+    if(g.photographers)out.push(sec('Photographers',null,el('div',{class:'txt'},g.photographers)));
+    if(g.notes)out.push(sec('Notes',null,el('div',{class:'txt'},g.notes)));
+    out.push(el('div',{class:'sec'},el('button',{class:'btn wide',type:'button',onclick:function(){setEdit(g,true)}},'Edit show')));
+    return el('div',{class:'body'},out);
   }
 
   function body(g){
+    function doneBtn(){return el('button',{class:'btn wide',type:'button',onclick:function(){setEdit(g,false)}},'Done')}
     var a=acts(g);
     var show=el('div',{class:'sec'},
       el('h3',null,'Show'),
@@ -220,7 +237,7 @@
       }},armed?'Tap again to delete this show':'Delete show'),
       armed?el('button',{class:'btn ghost',onclick:function(){delArmed=null;render()}},'Cancel'):null));
 
-    return el('div',{class:'body'},show,tix,lineup,crew,guests,notes,del);
+    return el('div',{class:'body'},el('div',{class:'sec'},doneBtn()),show,tix,lineup,crew,guests,notes,el('div',{class:'sec'},doneBtn()),del);
   }
 
   function actRow(g,b,i){
@@ -276,7 +293,7 @@
       e.preventDefault();
       if(!d.value)return;
       var g={id:'g'+uid(),num:null,date:d.value,venue:v.value.trim(),venueConfirmed:false,gigConfirmed:false,bands:[],guestlist:[],photographers:'',notes:'',capacity:VENUES[vkey(v.value)]||null,sold:null};
-      gigs.push(g);open.add(g.id);save(g,0);render();
+      gigs.push(g);open.add(g.id);editing.add(g.id);save(g,0);render();
     }},d,v,el('button',{class:'btn',type:'submit'},'Add show'));
     return el('details',{class:'add'},el('summary',null,'Add a show'),f);
   }
