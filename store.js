@@ -46,6 +46,30 @@ async function sync() {
 addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 
+// The Monday ticket sales: sales.json, saved next to the app, lists tickets sold per show and seller.
+// The newest file is applied once. Tickets sold by other sellers (soldOther) are kept as they are.
+async function pullSales() {
+  try {
+    const r = await fetch('sales.json?' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json(), at = String(j.at || '');
+    if (!at || !j.sales || typeof j.sales !== 'object' || at <= read('mn-sales-at', '')) return;
+    let n = 0;
+    for (const [id, s] of Object.entries(j.sales)) {
+      const p = 'gigs/' + id, d = docs[p];
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !d || !d.data || !s || typeof s !== 'object') continue;
+      const by = {};
+      for (const k of ['see', 'dice', 'bigcartel']) if (Number.isFinite(s[k]) && s[k] >= 0) by[k] = Math.floor(s[k]);
+      const auto = Object.values(by).reduce((a, b) => a + b, 0), g = JSON.parse(JSON.stringify(d.data)), before = g.sold == null ? null : Number(g.sold);
+      g.soldBy = by; g.soldAuto = auto; g.soldOther = Number(g.soldOther) || 0;
+      g.soldPrev = before == null ? auto + g.soldOther : before;
+      g.sold = auto + g.soldOther; g.soldAt = at;
+      put(p, g); n++;
+    }
+    if (n) { localStorage.setItem('mn-sales-at', JSON.stringify(at)); tell(); }
+  } catch (e) {}
+}
+
 window.claude = { use: async name => name !== 'db' ? null : {
   collection: name => ({
     doc: id => ({ set: async data => put(name + '/' + id, data), delete: async () => put(name + '/' + id, null, true) }),
@@ -54,7 +78,7 @@ window.claude = { use: async name => name !== 'db' ? null : {
 } };
 window.mn = {
   url: () => read(URLKEY, ''), setUrl: u => u ? localStorage.setItem(URLKEY, JSON.stringify(u)) : localStorage.removeItem(URLKEY),
-  sync, status: () => status, onStatus: f => { statusListeners.push(f); f(status); },
+  sync, pullSales, status: () => status, onStatus: f => { statusListeners.push(f); f(status); },
   backup: () => JSON.stringify({ app: 'mn', saved: new Date().toISOString(), docs }, null, 1),
   restore: text => { const j = JSON.parse(text); if (j.app !== 'mn') throw new Error('not a backup'); const n = merge(j.docs); sync(); return n; },
 };

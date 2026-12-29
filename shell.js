@@ -24,4 +24,6 @@ $('install').onclick = async () => { if (!prompt) return; prompt.prompt(); await
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 navigator.storage?.persist?.();
 window.mn.sync();
+window.mn.pullSales();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) window.mn.pullSales(); });
 }

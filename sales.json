@@ -1,0 +1,31 @@
+{
+ "at": "2026-12-29T22:45:00Z",
+ "sales": {
+  "g03": {
+   "see": 4,
+   "bigcartel": 21
+  },
+  "g04": {
+   "dice": 3,
+   "bigcartel": 10
+  },
+  "g05": {
+   "see": 18,
+   "dice": 16,
+   "bigcartel": 10
+  },
+  "g07": {
+   "bigcartel": 76
+  },
+  "g08": {
+   "see": 8,
+   "dice": 22,
+   "bigcartel": 1
+  },
+  "g09": {
+   "see": 210,
+   "dice": 215,
+   "bigcartel": 25
+  }
+ }
+}
