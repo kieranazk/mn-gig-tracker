@@ -7,7 +7,7 @@
 
 :root{
   --bg:#F1F2EF; --surface:#FFFFFF; --ink:#16181B; --muted:#646A71; --line:#D8DAD5;
-  --accent:#C81E5E; --accent-ink:#FFFFFF;
+  --accent:#16181B; --accent-ink:#FFFFFF;
   --ok:#1D6F46; --ok-bg:#DCEFE4; --warn:#8F5600; --warn-bg:#FAE8C6; --bad:#AE2620; --bad-bg:#F7DAD7;
   --font-display:'Anton',Impact,'Arial Narrow',sans-serif;
   --font-body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
@@ -16,7 +16,7 @@
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#101113; --surface:#1A1C1F; --ink:#ECEDEA; --muted:#9BA0A7; --line:#2D3034;
-  --accent:#FF5A98; --accent-ink:#16181B;
+  --accent:#ECEDEA; --accent-ink:#16181B;
   --ok:#74D6A4; --ok-bg:#16301F; --warn:#F2B957; --warn-bg:#3A2B0E; --bad:#FF8F86; --bad-bg:#3D1B19; color-scheme:dark}}
 
 *{box-sizing:border-box}

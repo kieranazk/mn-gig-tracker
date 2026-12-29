@@ -14,7 +14,7 @@ $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.
 $('load').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { const n = window.mn.restore(await f.text()); $('backMsg').textContent = n ? 'Backup restored (' + n + ' items). Newer entries on this phone were kept.' : 'Nothing new in that backup. This phone already has it all.'; }
-  catch { $('backMsg').textContent = 'That isn’t a Moving North backup.'; }
+  catch { $('backMsg').textContent = 'That isn’t an MN backup.'; }
   e.target.value = '';
 };
 
