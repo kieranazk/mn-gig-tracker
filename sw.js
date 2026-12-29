@@ -1,5 +1,5 @@
 // Newest version when online, last saved version when not.
-const CACHE = 'mn-4', FILES = ['./', 'app.css', 'app.js', 'store.js', 'shell.js', 'manifest.webmanifest', 'icons/icon-192-bw.png', 'icons/icon-512-bw.png', 'fonts/anton-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-500-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2', 'fonts/ibm-plex-mono-latin-400-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2'];
+const CACHE = 'mn-5', FILES = ['./', 'app.css', 'app.js', 'store.js', 'shell.js', 'manifest.webmanifest', 'icons/icon-192-bw.png', 'icons/icon-512-bw.png', 'fonts/anton-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-500-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2', 'fonts/ibm-plex-mono-latin-400-normal.woff2', 'fonts/ibm-plex-mono-latin-500-normal.woff2'];
 addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });
 addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('mn-') && k !== CACHE) await caches.delete(k); await clients.claim(); })()));
 addEventListener('fetch', e => {

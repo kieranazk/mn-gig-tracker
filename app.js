@@ -116,7 +116,7 @@
 
   function header(){
     var at=gigs.reduce(function(m,g){return g.soldAt&&g.soldAt>m?g.soldAt:m},'');
-    return el('div',{class:'top'},el('h1',null,'MN'),el('p',null,'Gig tracker'),at?el('div',{class:'lbl',style:'margin-top:6px'},'Ticket sales updated '+new Date(at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):null);
+    return el('div',{class:'top'},el('h1',null,'Moving North Presents'),el('p',null,'Gig tracker'),at?el('div',{class:'lbl',style:'margin-top:6px'},'Ticket sales updated '+new Date(at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):null);
   }
 
   function summary(list){
