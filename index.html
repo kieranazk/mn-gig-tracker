@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Moving North Gig Tracker</title>
+<meta name="theme-color" content="#C81E5E"><meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="MN Gigs">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<script src="store.js"></script>
+</head><body>
+<button class="gear" id="openSet" aria-label="Settings">⚙</button>
+<div class="wrap" id="app"><p class="note">Loading shows…</p></div>
+
+<dialog id="set">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2>Settings</h2><button class="btn ghost" id="closeSet">Close</button></div>
+  <section>
+    <h3>Google Sheet sync</h3>
+    <p>Keeps a private copy of your shows in a Google Sheet, and brings in the Monday ticket sales. Paste the web app address from the sheet's script.</p>
+    <input class="in" id="s-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" aria-label="Google Sheet web app address">
+    <div class="row"><button class="btn" id="saveUrl">Save and sync</button><button class="btn ghost" id="syncNow">Sync now</button></div>
+    <p id="syncState"></p>
+  </section>
+  <section>
+    <h3>Backup</h3>
+    <p>Everything is saved on this phone. A backup file is a copy you can keep or restore.</p>
+    <div class="row"><button class="btn ghost" id="save">Save a backup</button><label class="btn ghost" for="load">Restore from backup</label><input class="vh" type="file" id="load" accept="application/json,.json"></div>
+    <p id="backMsg"></p>
+  </section>
+  <section id="instBox" hidden>
+    <h3>Install</h3>
+    <p>Add this to your home screen like an app.</p>
+    <div class="row"><button class="btn" id="install">Install app</button></div>
+  </section>
+</dialog>
+
+<script src="app.js"></script>
+<script src="shell.js"></script>
+</body></html>
