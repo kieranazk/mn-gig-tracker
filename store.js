@@ -46,7 +46,7 @@ async function sync() {
 addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 
-// The Monday ticket sales: sales.json, saved next to the app, lists tickets sold per show and seller.
+// The daily ticket sales: sales.json, saved next to the app, lists tickets sold per show and seller.
 // The newest file is applied once. Tickets sold by other sellers (soldOther) are kept as they are.
 async function pullSales() {
   try {
