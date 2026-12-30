@@ -207,7 +207,7 @@
         (g.soldAuto!=null)?[fld('Auto: DICE, See Tickets, Big Cartel',el('input',{class:'in tk',type:'number',id:'auto-'+g.id,readonly:true,value:g.soldAuto})),fld('Other sellers',el('input',{class:'in tk',type:'number',inputmode:'numeric',min:'0',id:'oth-'+g.id,placeholder:'0',value:g.soldOther==null?'':g.soldOther,oninput:liveTix(function(x,v){x.soldOther=v===''?0:Math.max(0,Number(v));x.sold=(Number(x.soldAuto)||0)+x.soldOther})}))]:fld('Sold',el('input',{class:'in tk',type:'number',inputmode:'numeric',min:'0',id:'sold-'+g.id,placeholder:'Not on sale',value:g.sold==null?'':g.sold,oninput:liveTix(function(x,v){x.sold=v===''?null:Math.max(0,Number(v))})})),
         fld('Capacity',el('input',{class:'in tk',type:'number',inputmode:'numeric',min:'0',id:'cap-'+g.id,placeholder:'Capacity',value:g.capacity==null?'':g.capacity,oninput:liveTix(function(x,v){x.capacity=v===''?null:Math.max(0,Number(v))})})),
         (vc!=null&&vc!==g.capacity)?el('button',{class:'btn ghost',type:'button',onclick:function(){change(g,function(x){x.capacity=vc})}},'Use venue capacity ('+vc+')'):null),
-      el('div',{class:'lbl'},g.soldAuto!=null?'The auto figure updates every morning. Add tickets sold by other promoters or box offices under Other sellers.':'Leave Sold empty until tickets go on sale.'));
+      el('div',{class:'lbl'},g.soldAuto!=null?'The auto figure updates every weekday morning. Add tickets sold by other promoters or box offices under Other sellers.':'Leave Sold empty until tickets go on sale.'));
 
     var lineup=el('div',{class:'sec'},
       el('h3',null,el('span',null,'Lineup'),el('span',null,a.length+' acts')),
