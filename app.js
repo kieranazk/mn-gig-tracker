@@ -165,7 +165,7 @@
   }
   function card(g){
     var isOpen=open.has(g.id),a=acts(g);
-    function nm(b){return b.confirmed?b.name:b.name.replace(/[\s?]+$/,'')+'?'}
+    function nm(b){return b.confirmed?b.name.trim():b.name.replace(/[\s?]+$/,'')+'?'}
     var colour=COLS[(((g.num||0)+5)%6+6)%6];
     var h=el('button',{class:'ticket','aria-expanded':String(isOpen),onclick:function(){if(open.has(g.id)){open.delete(g.id);editing.delete(g.id);delete depForm[g.id];if(delArmed===g.id)delArmed=null}else open.add(g.id);render()}},
       el('span',{class:'main'},
