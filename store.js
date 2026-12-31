@@ -62,7 +62,9 @@ async function pullSales() {
       for (const k of ['see', 'dice', 'bigcartel']) if (Number.isFinite(s[k]) && s[k] >= 0) by[k] = Math.floor(s[k]);
       const auto = Object.values(by).reduce((a, b) => a + b, 0), g = JSON.parse(JSON.stringify(d.data)), before = g.sold == null ? null : Number(g.sold);
       g.soldBy = by; g.soldAuto = auto; g.soldOther = Number(g.soldOther) || 0;
-      g.soldPrev = before == null ? auto + g.soldOther : before;
+      // A second update on the same day keeps counting from the last update on an earlier day
+      const sameDay = g.soldPrev != null && g.soldAt && new Date(g.soldAt).toDateString() === new Date(at).toDateString();
+      if (!sameDay) { g.soldPrev = before == null ? auto + g.soldOther : before; g.soldPrevAt = before == null ? null : g.soldAt || null; }
       g.sold = auto + g.soldOther; g.soldAt = at;
       put(p, g); n++;
     }
