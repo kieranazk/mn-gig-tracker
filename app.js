@@ -56,10 +56,11 @@
     if(!parts.length)return el('div',{class:'m-break'},el('span',{class:'lbl'},'Entered by hand, no seller breakdown'));
     return el('div',{class:'m-break'},parts.map(function(p){return el('span',{class:'badge'},p[0]+' '+p[1])}));
   }
-  // Tickets sold since the last sales update on an earlier day
+  // Tickets sold from one day's sales update to the next. Only shown when it matches the newest update.
+  function dailyFor(g){var d=window.mn.daily();return d&&g.soldAt===d.at?d:null}
   function newSales(g){
-    if(g.soldPrev==null)return null;
-    var n=(Number(g.sold)||0)-Number(g.soldPrev);
+    var d=dailyFor(g),n=d?d.by[g.id]:null;
+    if(n==null)return null;
     return [(n<0?'\u2212':'+')+Math.abs(n),n>0?' up':(n<0?' down':'')];
   }
   function meter(g,big){
@@ -80,7 +81,7 @@
     var i=el('i'),bar=el('div',{class:'bar'},i);
     i.style.width=(p*100)+'%';
     bar.style.setProperty('--fill',fill);
-    return el('div',{class:'meter'+(big?' big':'')+(has?'':' off'),role:'img','aria-label':has?(sold+' of '+(cap||'unknown')+' tickets sold. '+(nw?nw[0]+' since the last update. ':'')+status):'Tickets not on sale yet'},
+    return el('div',{class:'meter'+(big?' big':'')+(has?'':' off'),role:'img','aria-label':has?(sold+' of '+(cap||'unknown')+' tickets sold. '+(nw?nw[0]+' since the previous daily update. ':'')+status):'Tickets not on sale yet'},
       el('div',{class:'m-top'},el('span',{class:'m-num'+(tap?' tap':''),title:tap?'Tap for a breakdown by seller':null,onclick:tap?function(e){e.stopPropagation();e.preventDefault();if(bd.has(g.id))bd.delete(g.id);else bd.add(g.id);render()}:null},has?sold:'\u2013',el('small',null,' / '+(cap||'?'))),nw?el('span',{class:'m-new'+nw[1]},nw[0]):null,el('span',{class:'m-pct'},has&&cap?Math.round(p*100)+'%':'')),
       bar,
       el('div',{class:'m-foot'},el('span',{class:tone},status),el('span',null,left)),
@@ -123,8 +124,8 @@
 
   function header(){
     var at=gigs.reduce(function(m,g){return g.soldAt&&g.soldAt>m?g.soldAt:m},'');
-    var up=gigs.filter(function(g){return g.soldAt===at&&g.soldPrevAt&&daysTo(g)>=0})[0];
-    return el('div',{class:'top'},el('h1',null,'Moving North Presents'),el('p',null,'Gig tracker'),at?el('div',{class:'lbl',style:'margin-top:6px'},'Ticket sales updated '+new Date(at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(up?' \u00b7 + is since '+new Date(up.soldPrevAt).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}):'')):null);
+    var up=gigs.filter(function(g){return g.soldAt===at&&dailyFor(g)})[0],from=up&&dailyFor(up).from;
+    return el('div',{class:'top'},el('h1',null,'Moving North Presents'),el('p',null,'Gig tracker'),at?el('div',{class:'lbl',style:'margin-top:6px'},'Ticket sales updated '+new Date(at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(from?' \u00b7 + is since '+new Date(from).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}):'')):null);
   }
 
   function summary(list){

@@ -48,12 +48,36 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 
 // The daily ticket sales: sales.json, saved next to the app, lists tickets sold per show and seller.
 // The newest file is applied once. Tickets sold by other sellers (soldOther) are kept as they are.
+// Day-to-day sales: the newest sales.json against the last one from an earlier day, read from the
+// repository's history, so the figure doesn't depend on when the app was last opened.
+const HISTORY = 'https://api.github.com/repos/kieranazk/mn-gig-tracker/';
+let daily = read('mn-daily', null), dailyBusy = false;
+const day = t => new Date(t).toDateString();
+async function pullDaily(j) {
+  if (dailyBusy || (daily && daily.at === j.at)) return;
+  dailyBusy = true;
+  try {
+    const list = await (await fetch(HISTORY + 'commits?path=sales.json&per_page=30')).json();
+    const c = list.find(c => day(c.commit.committer.date) !== day(j.at) && c.commit.committer.date < j.at);
+    if (c) {
+      const r = await fetch(HISTORY + 'contents/sales.json?ref=' + c.sha, { headers: { Accept: 'application/vnd.github.raw+json' } });
+      if (!r.ok) throw new Error('history');
+      const old = await r.json(), sum = s => Object.values(s).reduce((a, b) => a + (Number(b) || 0), 0), by = {};
+      for (const id in j.sales) if (old.sales[id]) by[id] = sum(j.sales[id]) - sum(old.sales[id]);
+      daily = { at: j.at, from: old.at, by };
+      localStorage.setItem('mn-daily', JSON.stringify(daily)); tell();
+    }
+  } catch (e) {}
+  dailyBusy = false;
+}
 async function pullSales() {
   try {
     const r = await fetch('sales.json?' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return;
     const j = await r.json(), at = String(j.at || '');
-    if (!at || !j.sales || typeof j.sales !== 'object' || at <= read('mn-sales-at', '')) return;
+    if (!at || !j.sales || typeof j.sales !== 'object') return;
+    pullDaily(j);
+    if (at <= read('mn-sales-at', '')) return;
     let n = 0;
     for (const [id, s] of Object.entries(j.sales)) {
       const p = 'gigs/' + id, d = docs[p];
@@ -62,9 +86,7 @@ async function pullSales() {
       for (const k of ['see', 'dice', 'bigcartel']) if (Number.isFinite(s[k]) && s[k] >= 0) by[k] = Math.floor(s[k]);
       const auto = Object.values(by).reduce((a, b) => a + b, 0), g = JSON.parse(JSON.stringify(d.data)), before = g.sold == null ? null : Number(g.sold);
       g.soldBy = by; g.soldAuto = auto; g.soldOther = Number(g.soldOther) || 0;
-      // A second update on the same day keeps counting from the last update on an earlier day
-      const sameDay = g.soldPrev != null && g.soldAt && new Date(g.soldAt).toDateString() === new Date(at).toDateString();
-      if (!sameDay) { g.soldPrev = before == null ? auto + g.soldOther : before; g.soldPrevAt = before == null ? null : g.soldAt || null; }
+      g.soldPrev = before == null ? auto + g.soldOther : before;
       g.sold = auto + g.soldOther; g.soldAt = at;
       put(p, g); n++;
     }
@@ -80,7 +102,7 @@ window.claude = { use: async name => name !== 'db' ? null : {
 } };
 window.mn = {
   url: () => read(URLKEY, ''), setUrl: u => u ? localStorage.setItem(URLKEY, JSON.stringify(u)) : localStorage.removeItem(URLKEY),
-  sync, pullSales, status: () => status, onStatus: f => { statusListeners.push(f); f(status); },
+  sync, pullSales, daily: () => daily, status: () => status, onStatus: f => { statusListeners.push(f); f(status); },
   backup: () => JSON.stringify({ app: 'mn', saved: new Date().toISOString(), docs }, null, 1),
   restore: text => { const j = JSON.parse(text); if (j.app !== 'mn') throw new Error('not a backup'); const n = merge(j.docs); sync(); return n; },
 };
