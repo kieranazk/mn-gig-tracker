@@ -3,8 +3,8 @@
   var gigs=[],open=new Set(),editing=new Set(),filter='all',db=null,col=null,loaded=false,pendingRender=false,delArmed=null;
   var timers={},queue={};
   var view=(location.hash==='#todo'?'todo':(location.hash==='#archive'?'archive':'shows')),bd=new Set(),todos=[],tcol=null,showDone=false,clearArmed=false;
-  var DEP={none:['Deposit not agreed',''],owed:['Deposit due','warn'],paid:['Deposit paid','ok']};
-  var NEXT={none:'owed',owed:'paid',paid:'none'};
+  var depForm={};
+  var COLS=['#C81E5E','#1F3FBF','#007A5A','#D9480F','#6B2FB3','#141216'];
 
   function el(tag,attrs){
     var n=document.createElement(tag);
@@ -54,7 +54,7 @@
     [['see','See Tickets'],['dice','DICE'],['bigcartel','Big Cartel']].forEach(function(p){if(s[p[0]]!=null)parts.push([p[1],s[p[0]]])});
     if(g.soldOther)parts.push(['Other sellers',g.soldOther]);
     if(!parts.length)return el('div',{class:'m-break'},el('span',{class:'lbl'},'Entered by hand, no seller breakdown'));
-    return el('div',{class:'m-break'},parts.map(function(p){return el('span',{class:'badge'},p[0]+' '+p[1])}));
+    return el('div',{class:'m-break'},parts.map(function(p){return el('span',{class:'badge'},el('b',null,p[1]),p[0])}));
   }
   // Tickets sold from one day's sales update to the next. Only shown when it matches the newest update.
   function dailyFor(g){var d=window.mn.daily();return d&&g.soldAt===d.at?d:null}
@@ -63,33 +63,28 @@
     if(n==null)return null;
     return [(n<0?'\u2212':'+')+Math.abs(n),n>0?' up':(n<0?' down':'')];
   }
-  function meter(g,big){
-    var cap=Number(g.capacity)||0,has=g.sold!=null,sold=has?(Number(g.sold)||0):0;
-    var p=cap&&has?Math.min(1,sold/cap):0;
-    var fill=p>=0.8?'var(--ok)':(p>=0.4?'var(--accent)':'var(--warn)');
-    var status;
-    if(!has)status='Not on sale yet';
-    else if(!cap)status='Set a capacity';
-    else if(sold>=cap)status='Sold out';
-    else if(p>=0.8)status='Nearly sold out';
-    else if(p>=0.4)status='Selling';
-    else status='Needs a push';
-    var tone=(has&&cap&&p>=0.8)?'ok-t':((has&&cap&&p<0.4)?'warn-t':'');
-    var left=(has&&cap&&sold<cap)?(cap-sold)+' left':'';
-    var nw=has&&daysTo(g)>=0?newSales(g):null;
-    var tap=has&&!big&&!open.has(g.id);
-    var i=el('i'),bar=el('div',{class:'bar'},i);
-    i.style.width=(p*100)+'%';
-    bar.style.setProperty('--fill',fill);
-    return el('div',{class:'meter'+(big?' big':'')+(has?'':' off'),role:'img','aria-label':has?(sold+' of '+(cap||'unknown')+' tickets sold. '+(nw?nw[0]+' since the previous daily update. ':'')+status):'Tickets not on sale yet'},
-      el('div',{class:'m-top'},el('span',{class:'m-num'+(tap?' tap':''),title:tap?'Tap for a breakdown by seller':null,onclick:tap?function(e){e.stopPropagation();e.preventDefault();if(bd.has(g.id))bd.delete(g.id);else bd.add(g.id);render()}:null},has?sold:'\u2013',el('small',null,' / '+(cap||'?'))),nw?el('span',{class:'m-new'+nw[1]},nw[0]):null,el('span',{class:'m-pct'},has&&cap?Math.round(p*100)+'%':'')),
-      bar,
-      el('div',{class:'m-foot'},el('span',{class:tone},status),el('span',null,left)),
-      (has&&(big||(tap&&bd.has(g.id))))?breakdown(g):null);
+  function capOf(g){return Number(g.capacity)||0}
+  function dailyN(g){var d=dailyFor(g),n=d?d.by[g.id]:null;return n==null||daysTo(g)<0?0:n}
+  function dots(g){
+    var cap=capOf(g),has=onSale(g),sold=has?Number(g.sold)||0:0,n=dailyN(g);
+    var on=cap&&has?Math.min(60,Math.round(sold/cap*60)):0;
+    if(cap&&sold>0&&!on)on=1;
+    var nw=cap&&n>0?Math.min(on,Math.max(1,Math.round(n/cap*60))):0;
+    var box=el('span',{class:'dots','aria-hidden':'true'});
+    for(var i=0;i<60;i++)box.append(el('i',{class:i<on-nw?'s':(i<on?'n':null)}));
+    return box;
+  }
+  function stub(g){
+    var has=onSale(g),nw=has&&daysTo(g)>=0?newSales(g):null;
+    return el('span',{class:'stub'},
+      el('b',null,has?String(Number(g.sold)||0):'\u2013'),
+      el('small',null,has?('of '+(capOf(g)||'?')):'Not on sale'),
+      nw&&dailyN(g)!==0?el('em',{class:dailyN(g)<0?'down':null},nw[0]+(dailyN(g)>0?' new':'')):null);
   }
   function refreshMeters(g){
     var art=document.getElementById('g-'+g.id);if(!art)return;
-    art.querySelectorAll('.meter').forEach(function(m){m.replaceWith(meter(g,m.classList.contains('big')))});
+    art.querySelector('.dots').replaceWith(dots(g));
+    art.querySelector('.stub').replaceWith(stub(g));
   }
 
   var toastTimer;
@@ -123,19 +118,19 @@
   }
 
   function header(){
-    var at=gigs.reduce(function(m,g){return g.soldAt&&g.soldAt>m?g.soldAt:m},'');
-    var up=gigs.filter(function(g){return g.soldAt===at&&dailyFor(g)})[0],from=up&&dailyFor(up).from;
-    return el('div',{class:'top'},el('h1',null,'Moving North Presents'),el('p',null,'Gig tracker'),at?el('div',{class:'lbl',style:'margin-top:6px'},'Ticket sales updated '+new Date(at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(from?' \u00b7 + is since '+new Date(from).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}):'')):null);
+    var up=gigs.filter(function(g){return daysTo(g)>=0}).sort(function(a,b){return (a.date||'').localeCompare(b.date||'')});
+    var next=up.filter(function(g){return g.date})[0],n=next?daysTo(next):null;
+    var total=0,from=null;
+    up.forEach(function(g){var d=dailyFor(g);if(d&&d.by[g.id]!=null){total+=d.by[g.id];from=d.from}});
+    function box(k,v,cls){return el('div',{class:'count'+(cls||'')},el('span',null,k),el('b',null,v))}
+    return el('header',{class:'top'},
+      el('h1',null,el('img',{src:'icons/mark.png',alt:'Moving North'})),
+      box(n>0?'next show in':'next show',n==null?'None':(n===0?'Today':(n===1?'1 day':n+' days'))),
+      box(from?'new since '+new Date(from).toLocaleDateString('en-GB',{weekday:'long'}):'new tickets',from?(total<0?'\u2212':'+')+Math.abs(total):'\u2013',' hot'));
   }
-
-  function summary(list){
-    var up=list.filter(function(g){return daysTo(g)>=0}),next=up[0];
-    var unc=up.reduce(function(n,g){return n+unconf(g)},0);
-    function tile(k,v){return el('div',{class:'tile'},el('div',{class:'v'},v),el('div',{class:'k'},k))}
-    return el('div',{class:'tiles'},
-      tile('Next show',next?when(next).replace('in ',''):'None'),
-      tile('Shows ahead',up.length),
-      tile('Acts to confirm',unc));
+  function updated(){
+    var at=gigs.reduce(function(m,g){return g.soldAt&&g.soldAt>m?g.soldAt:m},'');
+    return at?el('p',{class:'stamp'},'Ticket sales updated '+new Date(at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):null;
   }
 
   function filters(list){
@@ -144,25 +139,87 @@
     return el('div',{class:'filters'},seg('all','All'),seg('unconf','Needs attention'),seg('dep','Deposits due'));
   }
 
+  function showTodos(g){
+    return todos.filter(function(t){return !t.done&&t.show===g.id}).sort(function(a,b){return (a.due||'9999').localeCompare(b.due||'9999')||(a.created||0)-(b.created||0)});
+  }
+  function isLate(date){return !!date&&date<isoToday()}
+  function tags(g){
+    var out=[],td=showTodos(g),due=dueActs(g);
+    function tag(text,cls){out.push(el('span',{class:'tag'+(cls||'')},text))}
+    if(!g.gigConfirmed)tag('Show unconfirmed',' warn');
+    else if(!g.venueConfirmed)tag('Venue unconfirmed',' warn');
+    if(td.length){
+      tag((isLate(td[0].due)?'Overdue: ':'To-do: ')+td[0].text,isLate(td[0].due)?' late':'');
+      if(td.length>1)tag('+'+(td.length-1)+' more');
+    }
+    if(due.length){
+      var first=due.map(function(b){return b.depDate}).filter(Boolean).sort()[0],late=isLate(first);
+      var lbl=due.length>1?due.length+' deposits ':'Deposit ';
+      tag(lbl+(late?'overdue':'due'+(first?' '+new Date(first+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'')),late?' late':'');
+    }
+    return out.length?el('span',{class:'tags'},out):null;
+  }
+  function longDate(g){
+    var d=dateOf(g);if(!d)return 'No date';
+    return d.toLocaleDateString('en-GB',{weekday:'short'})+' '+d.getDate()+' '+d.toLocaleDateString('en-GB',{month:'long'})+(d.getFullYear()<today().getFullYear()?' '+d.getFullYear():'');
+  }
   function card(g){
-    var isOpen=open.has(g.id),p=fmtParts(g),a=acts(g),uc=unconf(g),due=dueActs(g);
-    var head=a.length?a.map(function(b){return b.name+(b.confirmed?'':'?')}).join(' · '):'Lineup to come';
-    var badges=[];
-    if(!g.gigConfirmed)badges.push(el('span',{class:'badge bad'},'Show unconfirmed'));
-    else if(!g.venueConfirmed)badges.push(el('span',{class:'badge warn'},'Venue unconfirmed'));
-    badges.push(el('span',{class:'badge '+(uc?'warn':'ok')},(a.length-uc)+'/'+a.length+' acts confirmed'));
-    if(due.length)badges.push(el('span',{class:'badge warn'},due.length+' deposit'+(due.length>1?'s':'')+' due'));
-    var pc=people(g);if(pc)badges.push(el('span',{class:'badge'},pc+' on list'));
-    badges.push(el('span',{class:'badge'},when(g)));
-    var h=el('button',{class:'head','aria-expanded':String(isOpen),onclick:function(){if(open.has(g.id)){open.delete(g.id);editing.delete(g.id);if(delArmed===g.id)delArmed=null}else open.add(g.id);render()}},
-      el('div',{class:'dt'},el('b',null,p.day),el('span',null,p.sub),g.num?el('em',{class:'no'},'#'+g.num):null),
-      el('div',{style:'min-width:0'},
-        el('div',{class:'ti'},head),
-        el('div',{class:'ve'},(g.venue||'Venue TBC')),
-        el('div',{class:'badges'},badges),
-        meter(g,false)),
-      el('span',{class:'chev','aria-hidden':'true'},'›'));
-    return el('article',{class:'gig'+(isOpen?' open':'')+(daysTo(g)<0?' past':''),id:'g-'+g.id},h,isOpen?(editing.has(g.id)?body(g):info(g)):null);
+    var isOpen=open.has(g.id),a=acts(g);
+    function nm(b){return b.confirmed?b.name:b.name.replace(/[\s?]+$/,'')+'?'}
+    var colour=COLS[(((g.num||0)+5)%6+6)%6];
+    var h=el('button',{class:'ticket','aria-expanded':String(isOpen),onclick:function(){if(open.has(g.id)){open.delete(g.id);editing.delete(g.id);delete depForm[g.id];if(delArmed===g.id)delArmed=null}else open.add(g.id);render()}},
+      el('span',{class:'main'},
+        el('span',{class:'when'},longDate(g)),
+        el('span',{class:'act1',role:'heading','aria-level':'2'},a.length?nm(a[0]):'Lineup to come'),
+        a.length>1?el('span',{class:'sup'},a.slice(1).map(nm).join(', ')):null,
+        el('span',{class:'venue'},g.venue||'Venue TBC'),
+        dots(g),
+        tags(g)),
+      stub(g));
+    var art=el('article',{class:'gig'+(isOpen?' open':'')+(daysTo(g)<0?' past':''),id:'g-'+g.id},h,isOpen?(editing.has(g.id)?body(g):info(g)):null);
+    art.style.setProperty('--c',colour);
+    return art;
+  }
+
+  function sec(title,right,kids){return el('div',{class:'sec'},el('h3',null,el('span',null,title),right?el('span',null,right):null),kids)}
+  function todoBox(t){
+    var late=isLate(t.due);
+    return el('label',{class:'task'},
+      el('input',{type:'checkbox','aria-label':'Mark done: '+t.text,onchange:function(){t.done=true;t.doneAt=Date.now();tsave(t);render()}}),
+      el('span',null,t.text,t.due?el('small',{class:late?'late':null},(late?'Was due ':'Due ')+shortDate(t.due)):null));
+  }
+  function calUrl(g,b){
+    var day=b.depDate.replace(/-/g,'');
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent('Deposit due: '+b.name)+'&dates='+day+'T090000/'+day+'T091500&ctz=Europe/London&details='+encodeURIComponent('Show: '+gigLabel(g));
+  }
+  function depRow(g,b,editable){
+    var paid=b.deposit==='paid',late=!paid&&isLate(b.depDate);
+    var sub=paid?'Paid':(b.depDate?(late?'Was due ':'Due ')+shortDate(b.depDate):'No date yet');
+    if(b.fee!=null)sub+=' \u00b7 '+money(b.fee);
+    var tick=el('input',{type:'checkbox','aria-label':'Deposit paid: '+b.name,checked:paid,onchange:function(e){change(g,function(){b.deposit=e.target.checked?'paid':'owed'})}});
+    return el('div',{class:'task'+(paid?' done':'')},
+      el('label',null,tick,el('span',null,b.name,el('small',{class:late?'late':null},sub))),
+      !paid&&b.depDate?el('a',{class:'cal',href:calUrl(g,b),target:'_blank',rel:'noopener'},'Add to calendar'):null,
+      editable?el('button',{class:'x',type:'button','aria-label':'Remove deposit for '+b.name,onclick:function(){change(g,function(){b.deposit='none';b.depDate=''})}},'\u00d7'):null,
+      editable&&!paid?el('input',{class:'in date wide',type:'date',id:'ad-'+g.id+'-'+b.id,'aria-label':'Date deposit is due',value:b.depDate||'',oninput:function(e){change(g,function(){b.depDate=e.target.value},false)},onchange:function(){pendingRender=true}}):null);
+  }
+  function deposits(g,editable){
+    var a=acts(g),has=a.filter(function(b){return b.deposit&&b.deposit!=='none'}),free=a.filter(function(b){return !b.deposit||b.deposit==='none'});
+    var f=depForm[g.id],add=null;
+    if(f&&free.length){
+      var sel=el('select',{class:'in sel',id:'dep-b-'+g.id,'aria-label':'Band',onchange:function(e){f.band=e.target.value}},free.map(function(b){return el('option',{value:b.id},b.name)}));
+      if(free.some(function(b){return b.id===f.band}))sel.value=f.band;else f.band=sel.value;
+      var date=el('input',{class:'in date',type:'date',id:'dep-d-'+g.id,'aria-label':'Date deposit is due',required:true,value:f.date,oninput:function(e){f.date=e.target.value}});
+      add=el('form',{class:'row depform',onsubmit:function(e){
+        e.preventDefault();if(!date.value)return;
+        var b=a.filter(function(x){return x.id===sel.value})[0];if(!b)return;
+        delete depForm[g.id];
+        change(g,function(){b.deposit='owed';b.depDate=date.value});
+      }},sel,date,el('button',{class:'btn',type:'submit'},'Save'),el('button',{class:'btn ghost',type:'button',onclick:function(){delete depForm[g.id];render()}},'Cancel'));
+    }else if(free.length){
+      add=el('button',{class:'addline',type:'button',onclick:function(){depForm[g.id]={band:free[0].id,date:''};render()}},'Add a deposit');
+    }
+    return sec('Deposit due',null,has.map(function(b){return depRow(g,b,editable)}).concat(add,a.length?null:el('div',{class:'empty'},'Add an act first.')));
   }
 
   function setEdit(g,on){
@@ -172,21 +229,19 @@
     if(c&&c.getBoundingClientRect().top<0)c.scrollIntoView({block:'start'});
   }
   function info(g){
-    var a=acts(g),gl=g.guestlist||[];
-    function sec(title,right,kids){return el('div',{class:'sec'},el('h3',null,el('span',null,title),right?el('span',null,right):null),kids)}
+    var a=acts(g),gl=g.guestlist||[],td=showTodos(g);
     var out=[];
-    if(onSale(g))out.push(sec('Tickets',null,breakdown(g)));
+    if(td.length)out.push(sec('To-do',null,td.map(todoBox)));
+    if(onSale(g))out.push(sec('Tickets',g.num?'Show #'+g.num:null,breakdown(g)));
+    out.push(deposits(g,false));
     out.push(sec('Lineup',null,a.length?a.map(function(b){
-      var d=DEP[b.deposit||'none'],dep=null;
-      if(b.deposit&&b.deposit!=='none')dep=el('span',{class:'badge '+d[1]},d[0]+(b.fee!=null?' '+money(b.fee):'')+(b.depDate?' \u00b7 '+shortDate(b.depDate):''));
-      return el('div',{class:'line'},el('span',{class:'gn'},b.name),el('span',{class:'badges'},el('span',{class:'badge '+(b.confirmed?'ok':'warn')},b.confirmed?'Confirmed':'Unconfirmed'),dep));
+      return el('div',{class:'line'},el('span',{class:'gn'},b.name),el('span',{class:'badge '+(b.confirmed?'ok':'warn')},b.confirmed?'Confirmed':'Unconfirmed'));
     }):el('div',{class:'empty'},'No acts added yet.')));
     if(gl.length)out.push(sec('Guestlist',people(g)+' people \u00b7 '+gl.filter(function(x){return x.in}).reduce(function(s,x){return s+1+(x.plus||0)},0)+' in',gl.map(function(x){
       return el('label',{class:'guest'+(x.in?' in-yes':'')},
         el('input',{type:'checkbox','aria-label':'Checked in: '+x.name,checked:!!x.in,onchange:function(e){change(g,function(){x.in=e.target.checked})}}),
         el('span',{class:'gn'},x.name),x.plus?el('span',{class:'step'},'+'+x.plus):null);
     })));
-    if(g.photographers)out.push(sec('Photographers',null,el('div',{class:'txt'},g.photographers)));
     if(g.notes)out.push(sec('Notes',null,el('div',{class:'txt'},g.notes)));
     out.push(el('div',{class:'sec'},el('button',{class:'btn wide',type:'button',onclick:function(){setEdit(g,true)}},'Edit show')));
     return el('div',{class:'body'},out);
@@ -210,7 +265,7 @@
     function liveTix(fn){return function(e){var v=e.target.value;change(g,function(x){fn(x,v)},false);pendingRender=true;refreshMeters(g)}}
     var tix=el('div',{class:'sec'},
       el('h3',null,'Tickets'),
-      meter(g,true),
+      onSale(g)?breakdown(g):null,
       el('div',{class:'row end'},
         (g.soldAuto!=null)?[fld('Auto: DICE, See Tickets, Big Cartel',el('input',{class:'in tk',type:'number',id:'auto-'+g.id,readonly:true,value:g.soldAuto})),fld('Other sellers',el('input',{class:'in tk',type:'number',inputmode:'numeric',min:'0',id:'oth-'+g.id,placeholder:'0',value:g.soldOther==null?'':g.soldOther,oninput:liveTix(function(x,v){x.soldOther=v===''?0:Math.max(0,Number(v));x.sold=(Number(x.soldAuto)||0)+x.soldOther})}))]:fld('Sold',el('input',{class:'in tk',type:'number',inputmode:'numeric',min:'0',id:'sold-'+g.id,placeholder:'Not on sale',value:g.sold==null?'':g.sold,oninput:liveTix(function(x,v){x.sold=v===''?null:Math.max(0,Number(v))})})),
         fld('Capacity',el('input',{class:'in tk',type:'number',inputmode:'numeric',min:'0',id:'cap-'+g.id,placeholder:'Capacity',value:g.capacity==null?'':g.capacity,oninput:liveTix(function(x,v){x.capacity=v===''?null:Math.max(0,Number(v))})})),
@@ -221,10 +276,6 @@
       el('h3',null,el('span',null,'Lineup'),el('span',null,a.length+' acts')),
       a.length?a.map(function(b,i){return actRow(g,b,i)}):el('div',{class:'empty'},'No acts added yet.'),
       addActForm(g));
-
-    var crew=el('div',{class:'sec'},
-      el('h3',null,'Photographers'),
-      el('input',{class:'in',id:'ph-'+g.id,'aria-label':'Photographers',placeholder:'Who is shooting',value:g.photographers||'',oninput:function(e){change(g,function(x){x.photographers=e.target.value},false)}}));
 
     var gl=g.guestlist||[];
     var guests=el('div',{class:'sec'},
@@ -245,22 +296,15 @@
       }},armed?'Tap again to delete this show':'Delete show'),
       armed?el('button',{class:'btn ghost',onclick:function(){delArmed=null;render()}},'Cancel'):null));
 
-    return el('div',{class:'body'},el('div',{class:'sec'},doneBtn()),show,tix,lineup,crew,guests,notes,el('div',{class:'sec'},doneBtn()),del);
+    return el('div',{class:'body'},el('div',{class:'sec'},doneBtn()),show,tix,lineup,deposits(g,true),guests,notes,el('div',{class:'sec'},doneBtn()),del);
   }
 
   function actRow(g,b,i){
-    var d=DEP[b.deposit||'none'];
     return el('div',{class:'act'},
-      el('div',{class:'row'},
-        el('input',{class:'in name',style:'flex:1 1 140px',id:'an-'+g.id+'-'+b.id,'aria-label':'Act name',value:b.name,oninput:function(e){change(g,function(){b.name=e.target.value},false)}}),
-        el('button',{class:'x','aria-label':'Remove '+b.name,onclick:function(){change(g,function(x){x.bands.splice(i,1)})}},'×')),
-      el('div',{class:'row'},
+      el('div',{class:'row nowrap'},
+        el('input',{class:'in name',id:'an-'+g.id+'-'+b.id,'aria-label':'Act name',value:b.name,oninput:function(e){change(g,function(){b.name=e.target.value},false)}}),
         el('button',{class:'chip '+(b.confirmed?'ok':'warn'),onclick:function(){change(g,function(){b.confirmed=!b.confirmed})}},b.confirmed?'Confirmed':'Unconfirmed'),
-        el('button',{class:'chip '+d[1],'aria-label':'Deposit status, tap to change',onclick:function(){change(g,function(){b.deposit=NEXT[b.deposit||'none']})}},d[0])),
-      (b.deposit&&b.deposit!=='none')?el('div',{class:'row'},
-        el('input',{class:'in sm',type:'number',inputmode:'decimal',id:'af-'+g.id+'-'+b.id,'aria-label':'Deposit amount in pounds',placeholder:'£ amount',value:b.fee==null?'':b.fee,oninput:function(e){change(g,function(){b.fee=e.target.value===''?null:Number(e.target.value)},false)}}),
-        el('input',{class:'in date',type:'date',id:'ad-'+g.id+'-'+b.id,'aria-label':b.deposit==='paid'?'Date paid':'Date due',value:b.depDate||'',oninput:function(e){change(g,function(){b.depDate=e.target.value},false)}}),
-        el('span',{class:'lbl'},b.deposit==='paid'?'date paid':'due by')):null);
+        el('button',{class:'x','aria-label':'Remove '+b.name,onclick:function(){change(g,function(x){x.bands.splice(i,1)})}},'×')));
   }
 
   function addActForm(g){
@@ -300,7 +344,7 @@
     var f=el('form',{class:'row',style:'margin-top:10px',onsubmit:function(e){
       e.preventDefault();
       if(!d.value)return;
-      var g={id:'g'+uid(),num:null,date:d.value,venue:v.value.trim(),venueConfirmed:false,gigConfirmed:false,bands:[],guestlist:[],photographers:'',notes:'',capacity:VENUES[vkey(v.value)]||null,sold:null};
+      var g={id:'g'+uid(),num:null,date:d.value,venue:v.value.trim(),venueConfirmed:false,gigConfirmed:false,bands:[],guestlist:[],notes:'',capacity:VENUES[vkey(v.value)]||null,sold:null};
       gigs.push(g);open.add(g.id);editing.add(g.id);save(g,0);render();
     }},d,v,el('button',{class:'btn',type:'submit'},'Add show'));
     return el('details',{class:'add'},el('summary',null,'Add a show'),f);
@@ -346,11 +390,17 @@
     render();
     var a=document.getElementById('g-'+id);if(a)a.scrollIntoView({block:'start'});
   }
+  function owed(){
+    var out=[];
+    gigs.forEach(function(g){dueActs(g).forEach(function(b){out.push({g:g,b:b})})});
+    return out.sort(function(x,y){return (x.b.depDate||'9999').localeCompare(y.b.depDate||'9999')});
+  }
   function tabs(){
-    var n=todos.filter(function(t){return !t.done}).length;
+    var n=todos.filter(function(t){return !t.done}).length+owed().length;
     function tab(key,label,count){return el('button',{class:'tab',role:'tab','aria-selected':String(view===key),onclick:function(){setView(key)}},label,count?el('span',{class:'ct'},count):null)}
     var na=gigs.filter(isArch).length;
-    return el('div',{class:'tabs',role:'tablist'},tab('shows','Shows'),tab('todo','To-do',n||null),tab('archive','Archive'+(na?' ('+na+')':'')));
+    return el('div',{class:'tabs'},el('div',{role:'tablist'},tab('shows','Shows'),tab('todo','To-do',n||null),tab('archive','Archive',na||null)),
+      el('button',{class:'gear',type:'button','aria-label':'Settings',onclick:function(){document.getElementById('openSet').click()}},'\u2699\ufe0e'));
   }
   function todoView(){
     var today=isoToday();
@@ -359,7 +409,8 @@
       return ad<bd2?-1:(ad>bd2?1:(a.created||0)-(b.created||0));
     });
     var done=todos.filter(function(t){return t.done}).sort(function(a,b){return (b.doneAt||0)-(a.doneAt||0)});
-    var over=open_.filter(function(t){return t.due&&t.due<today}).length;
+    var deps=owed();
+    var over=open_.filter(function(t){return t.due&&t.due<today}).length+deps.filter(function(d){return d.b.depDate&&d.b.depDate<today}).length;
 
     var input=el('input',{class:'in',id:'newtodo','aria-label':'New task',placeholder:'Add a task, e.g. Chase deposit invoice',autocomplete:'off'});
     var shows=gigs.filter(function(g){return daysTo(g)>=-14}).sort(function(a,b){return (a.date||'').localeCompare(b.date||'')});
@@ -387,9 +438,18 @@
         el('button',{class:'x','aria-label':'Delete task: '+t.text,onclick:function(){todos=todos.filter(function(x){return x!==t});tdel(t.id);render()}},'×'));
     }
 
-    var out=[form,el('div',{class:'tsum'},open_.length+' open'+(over?' · '+over+' overdue':'')+' · '+done.length+' done')];
-    if(!todos.length)out.push(el('p',{class:'note'},'No tasks yet. Type one above and press Add task. Link it to a show if it belongs to a gig.'));
-    else out.push(open_.length?el('ul',{class:'todos'},open_.map(row)):el('p',{class:'note'},'Nothing left to do.'));
+    function depTask(d){
+      var late=isLate(d.b.depDate);
+      return el('li',{class:'todo'},
+        el('input',{type:'checkbox','aria-label':'Deposit paid: '+d.b.name,onchange:function(){change(d.g,function(){d.b.deposit='paid'})}}),
+        el('div',{class:'tbody'},el('div',{class:'tx'},'Deposit: '+d.b.name),el('div',{class:'meta'},
+          d.b.depDate?el('span',{class:'badge '+(late?'bad':'')},(late?'Overdue · ':'')+shortDate(d.b.depDate)):null,
+          el('button',{class:'chip',type:'button',onclick:function(){goShow(d.g.id)}},gigLabel(d.g)))),
+        d.b.depDate?el('a',{class:'cal',href:calUrl(d.g,d.b),target:'_blank',rel:'noopener'},'Add to calendar'):el('span'));
+    }
+    var out=[form,deps.length?el('ul',{class:'todos'},deps.map(depTask)):null,el('div',{class:'tsum'},(open_.length+deps.length)+' open'+(over?' · '+over+' overdue':'')+' · '+done.length+' done')];
+    if(!todos.length&&!deps.length)out.push(el('p',{class:'note'},'No tasks yet. Type one above and press Add task. Link it to a show if it belongs to a gig.'));
+    else out.push(open_.length?el('ul',{class:'todos'},open_.map(row)):(deps.length?null:el('p',{class:'note'},'Nothing left to do.')));
     if(done.length){
       out.push(el('div',{class:'row'},
         el('button',{class:'btn ghost',type:'button',onclick:function(){showDone=!showDone;clearArmed=false;render()}},(showDone?'Hide':'Show')+' done ('+done.length+')'),
@@ -402,12 +462,34 @@
         }},clearArmed?'Tap again to clear all done':'Clear done'):null));
       if(showDone)out.push(el('ul',{class:'todos'},done.map(row)));
     }
-    return out;
+    return out.filter(Boolean);
   }
 
+  // Anything typed in the old Photographers box moves into Notes.
+  function tidy(){
+    gigs.forEach(function(g){
+      if(!g.photographers)return;
+      g.notes=(g.notes?g.notes+'\n':'')+'Photographers: '+g.photographers;
+      g.photographers='';save(g,0);
+    });
+  }
+  function fit(){
+    app.querySelectorAll('.act1').forEach(function(h){
+      var s=33;h.style.whiteSpace='nowrap';h.style.fontSize=s+'px';
+      while(h.scrollWidth>h.clientWidth&&s>18)h.style.fontSize=(--s)+'px';
+      if(h.scrollWidth>h.clientWidth)h.style.whiteSpace='normal';
+    });
+  }
+  window.addEventListener('resize',fit);
+  window.addEventListener('mn-font',fit);
+  if(document.fonts){document.fonts.ready.then(fit);document.fonts.addEventListener('loadingdone',fit)}
+
   function render(){
+    draw();fit();
+  }
+  function draw(){
     pendingRender=false;
-    if(db&&loaded)renumber();
+    if(db&&loaded){tidy();renumber()}
     if(!db){app.replaceChildren(el('p',{class:'note'},'Saving is not available here, so the tracker cannot load.'));return}
     if(!loaded){app.replaceChildren(el('p',{class:'note'},'Loading shows…'));return}
     var all=gigs.slice().sort(function(a,b){return (a.date||'').localeCompare(b.date||'')});
@@ -422,9 +504,10 @@
       items.push(arch.length?el('div',{class:'list'},arch.map(card)):el('p',{class:'note'},'Nothing archived yet.'));
       app.replaceChildren.apply(app,items);return;
     }
-    if(list.length){items.push(summary(list),filters(list))}
+    if(list.length)items.push(filters(list));
     items.push(vis.length?el('div',{class:'list'},vis.map(card)):el('p',{class:'note'},list.length?'No shows match this filter.':'No shows yet. Add your first show below, or restore a backup in Settings.'));
     items.push(addPanel());
+    var stamp=updated();if(stamp)items.push(stamp);
     app.replaceChildren.apply(app,items);
   }
 
