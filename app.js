@@ -228,9 +228,34 @@
     var c=document.getElementById('g-'+g.id);
     if(c&&c.getBoundingClientRect().top<0)c.scrollIntoView({block:'start'});
   }
+  function dayLabel(s){return new Date(s+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
+  function pace(g){
+    var w=window.mn.weekly();
+    if(!w||g.soldAuto==null||daysTo(g)<0)return null;
+    var weeks=w.weeks.filter(function(x){return x.by[g.id]!=null});
+    var text,chart=null;
+    if(!weeks.length){
+      var f=new Date(w.first+'T12:00:00');f.setDate(f.getDate()+7);
+      var from=f.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+      text=f>new Date()?'Weekly sales will show here from '+from+'.':'Weekly sales will show here after a full week of figures.';
+    }else{
+      var last=weeks[weeks.length-1],prev=weeks[weeks.length-2];
+      var max=Math.max.apply(null,[1].concat(weeks.map(function(x){return x.by[g.id]})));
+      text=last.by[g.id]+' sold in the week to '+dayLabel(last.end)+(prev?', '+prev.by[g.id]+' the week before':'')+'.';
+      chart=el('div',{class:'pace'},weeks.map(function(x,i){
+        var n=x.by[g.id];
+        return el('div',{class:i===weeks.length-1?'now':null},el('b',null,String(n)),el('i',{style:'height:'+Math.round(Math.max(0,n)/max*70)+'px'}),el('small',null,dayLabel(x.end)));
+      }));
+    }
+    var colour=COLS[(((g.num||0)+5)%6+6)%6];
+    var box=sec('Sales pace',null,[el('div',{class:'txt'},text),chart,el('div',{class:'lbl'},'DICE, See Tickets and Big Cartel only.')]);
+    box.style.setProperty('--c',colour);
+    return box;
+  }
   function info(g){
     var a=acts(g),gl=g.guestlist||[],td=showTodos(g);
     var out=[];
+    var p=pace(g);if(p)out.push(p);
     if(td.length)out.push(sec('To-do',null,td.map(todoBox)));
     if(onSale(g))out.push(sec('Tickets',g.num?'Show #'+g.num:null,breakdown(g)));
     out.push(deposits(g,false));

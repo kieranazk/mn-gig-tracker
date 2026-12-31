@@ -70,6 +70,46 @@ async function pullDaily(j) {
   } catch (e) {}
   dailyBusy = false;
 }
+// Week-by-week sales for each show, from the same history: up to six seven-day blocks ending on the day of
+// the newest sales.json. A week is left out where the history can't show it.
+let weekly = read('mn-weekly', null), weeklyBusy = false;
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+async function pullWeekly(j) {
+  if (weeklyBusy || (weekly && weekly.at === j.at)) return;
+  weeklyBusy = true;
+  try {
+    const res = await fetch(HISTORY + 'commits?path=sales.json&per_page=100');
+    if (!res.ok) throw new Error('history');
+    const list = (await res.json()).map(c => ({ sha: c.sha, day: ymd(new Date(c.commit.committer.date)) }));
+    if (!list.length) throw new Error('history');
+    const end = new Date(j.at), seen = {}, weeks = [];
+    const at = async k => {                       // the last figures saved on or before k weeks ago
+      const day = ymd(new Date(end.getFullYear(), end.getMonth(), end.getDate() - 7 * k));
+      const c = k ? list.find(c => c.day <= day) : null;
+      if (!k) return { day, sha: 'now', sales: j.sales };
+      if (!c) return null;
+      if (!seen[c.sha]) {
+        const r = await fetch(HISTORY + 'contents/sales.json?ref=' + c.sha, { headers: { Accept: 'application/vnd.github.raw+json' } });
+        if (!r.ok) throw new Error('history');
+        seen[c.sha] = (await r.json()).sales || {};
+      }
+      return { day, sha: c.sha, sales: seen[c.sha] };
+    };
+    const sum = s => Object.values(s).reduce((a, b) => a + (Number(b) || 0), 0);
+    let newer = await at(0);
+    for (let k = 1; k <= 6; k++) {
+      const older = await at(k);
+      if (!older) break;
+      const by = {};
+      if (older.sha !== newer.sha) for (const id in newer.sales) if (older.sales[id]) by[id] = sum(newer.sales[id]) - sum(older.sales[id]);
+      weeks.unshift({ end: newer.day, by });
+      newer = older;
+    }
+    weekly = { at: j.at, first: list[list.length - 1].day, weeks };
+    localStorage.setItem('mn-weekly', JSON.stringify(weekly)); tell();
+  } catch (e) {}
+  weeklyBusy = false;
+}
 async function pullSales() {
   try {
     const r = await fetch('sales.json?' + Date.now(), { cache: 'no-store' });
@@ -77,6 +117,7 @@ async function pullSales() {
     const j = await r.json(), at = String(j.at || '');
     if (!at || !j.sales || typeof j.sales !== 'object') return;
     pullDaily(j);
+    pullWeekly(j);
     if (at <= read('mn-sales-at', '')) return;
     let n = 0;
     for (const [id, s] of Object.entries(j.sales)) {
@@ -102,7 +143,7 @@ window.claude = { use: async name => name !== 'db' ? null : {
 } };
 window.mn = {
   url: () => read(URLKEY, ''), setUrl: u => u ? localStorage.setItem(URLKEY, JSON.stringify(u)) : localStorage.removeItem(URLKEY),
-  sync, pullSales, daily: () => daily, status: () => status, onStatus: f => { statusListeners.push(f); f(status); },
+  sync, pullSales, daily: () => daily, weekly: () => weekly, status: () => status, onStatus: f => { statusListeners.push(f); f(status); },
   backup: () => JSON.stringify({ app: 'mn', saved: new Date().toISOString(), docs }, null, 1),
   restore: text => { const j = JSON.parse(text); if (j.app !== 'mn') throw new Error('not a backup'); const n = merge(j.docs); sync(); return n; },
 };
