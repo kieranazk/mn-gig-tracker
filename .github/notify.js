@@ -48,13 +48,22 @@ async function waitForLive(at) {
   }
 }
 
+// Every code starts the same way, so spaces and line breaks picked up while pasting don't matter.
+const START = b64('{"endpoint":"').slice(0, 16);
+const readCodes = text => text.replace(/\s+/g, '').split(new RegExp('(?=' + START + ')')).filter(c => c.startsWith(START));
+
 async function main() {
   const test = process.env.TEST === 'true', git = (...a) => execFileSync('git', a, { encoding: 'utf8' });
   const shas = git('log', '--format=%H', '-n', '60', '--', 'sales.json').trim().split('\n');
   const versions = shas.map(s => JSON.parse(git('show', s + ':sales.json')));
   const m = test ? { title: 'MN notifications are working!', by: {}, body: 'You’ll hear from me when you’ve sold tickets.' } : message(versions);
   if (!m) return console.log('No new sales, nothing to send.');
-  const codes = (process.env.MN_PUSH || '').split(/\s+/).filter(Boolean);
+  const secret = process.env.MN_PUSH || '', codes = readCodes(secret);
+  if (!codes.length && secret.trim()) {
+    console.log('MN_PUSH doesn’t hold a code from the app (it has ' + secret.trim().length + ' characters). Tap Copy code in the app and paste it again.');
+    process.exitCode = 1;
+    return;
+  }
   if (!codes.length) {
     console.log('No MN_PUSH secret yet. Get the code from the app: Settings, Notifications.');
     if (test) process.exitCode = 1;
@@ -62,15 +71,16 @@ async function main() {
   }
   if (!test) await waitForLive(versions[0].at);
   for (const [i, code] of codes.entries()) {          // one code per phone
-    let why = '';
+    let why = '', s;
+    try { s = JSON.parse(un(code).toString()); un(s.d); new URL(s.endpoint); }
+    catch { console.log(`Phone ${i + 1}: the code is incomplete (${code.length} characters). Copy it from the app again.`); process.exitCode = 1; continue; }
     try {
-      const s = JSON.parse(un(code).toString());
       const r = await fetch(s.endpoint, { method: 'POST', body: encrypt(JSON.stringify(m), s.p256dh, s.auth), headers: { Authorization: sign(s.endpoint, s.pub, s.d), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '43200', Urgency: 'high' } });
       if (!r.ok) why = r.status === 404 || r.status === 410 ? 'this phone’s code has expired. Get a new one in the app’s Settings.' : 'the push service answered ' + r.status + '.';
-    } catch { why = 'the code in MN_PUSH is not readable, or the push service could not be reached.'; }   // never print the code itself
+    } catch (e) { why = 'could not send (' + (e.cause?.code || e.code || e.name) + ').'; }   // never print the code itself
     console.log(`Phone ${i + 1}: ${why || 'sent.'}`);
     if (why) process.exitCode = 1;
   }
 }
 if (require.main === module) main();
-module.exports = { message, encrypt, sign };
+module.exports = { message, encrypt, sign, readCodes };
