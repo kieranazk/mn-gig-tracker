@@ -7,7 +7,16 @@ let docs = read(KEY, {});              // path -> { t: ms of the last change, da
 const listeners = [], statusListeners = [];
 let timer = 0, running = false, again = false, status = { text: '', at: read('mn-sync-at', 0) };
 
-const persist = () => localStorage.setItem(KEY, JSON.stringify(docs));
+const persist = () => { localStorage.setItem(KEY, JSON.stringify(docs)); saveNames(); };
+// The headliner of each show, kept where the sales notification can read it.
+const saveNames = async () => {
+  try {
+    const names = {};
+    for (const [p, d] of Object.entries(docs)) if (p.startsWith('gigs/') && d.data) names[p.slice(5)] = ((d.data.bands || [])[0]?.name || d.data.venue || 'Show').trim();
+    await (await caches.open('gig-names')).put('names', new Response(JSON.stringify(names)));
+  } catch (e) {}
+};
+saveNames();
 const live = name => Object.entries(docs).filter(([p, d]) => p.startsWith(name + '/') && d.data);
 const snap = name => ({ metadata: { fromCache: false, hasPendingWrites: false }, docs: live(name).map(([p, d]) => ({ id: p.split('/')[1], exists: true, data: () => d.data, metadata: {} })) });
 const tell = () => listeners.forEach(([n, f]) => f(snap(n)));

@@ -21,6 +21,18 @@
     <p id="syncState"></p>
   </section>
   <section>
+    <h3>Notifications</h3>
+    <p>A morning message when you’ve sold tickets, like “You sold +3 tickets yesterday!”. It counts See Tickets, DICE and Big Cartel.</p>
+    <div class="row"><button class="btn" id="pushOn">Turn on notifications</button><button class="btn ghost" id="pushOff" hidden>Turn off</button></div>
+    <div id="pushSteps" style="display:none;gap:8px">
+      <p>1. Copy your code. Keep it private: anyone with it could send you notifications.</p>
+      <div class="row"><button class="btn" id="pushCopy">Copy code</button></div>
+      <p>2. <a href="https://github.com/kieranazk/mn-gig-tracker/settings/secrets/actions/new" target="_blank" rel="noopener">Open GitHub secrets</a>. Name it <b>MN_PUSH</b>, paste the code as the secret and save.</p>
+      <p>3. <a href="https://github.com/kieranazk/mn-gig-tracker/actions/workflows/notify.yml" target="_blank" rel="noopener">Send a test</a>: tap Run workflow, then the green Run workflow button.</p>
+    </div>
+    <p id="pushMsg" role="status"></p>
+  </section>
+  <section>
     <h3>Band name font</h3>
     <p>The font is kept on this phone only. Pick the .ttf or .otf file once, and again if you reinstall the app or clear its data.</p>
     <div class="row"><label class="btn" for="fontFile">Choose font file</label><input class="vh" type="file" id="fontFile"><button class="btn ghost" id="fontClear">Remove font</button></div>

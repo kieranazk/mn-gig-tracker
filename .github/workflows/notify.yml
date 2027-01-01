@@ -1,0 +1,22 @@
+# Sends a push notification to the owner's phone when the daily ticket sales change.
+# The MN_PUSH secret is the code from the app's Settings. Without it, nothing is sent.
+name: Ticket sales notification
+on:
+  push:
+    branches: [main]
+    paths: [sales.json, '.github/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: notify
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: node .github/notify.js
+        env:
+          MN_PUSH: ${{ secrets.MN_PUSH }}
+          TEST: ${{ github.event_name == 'workflow_dispatch' }}
